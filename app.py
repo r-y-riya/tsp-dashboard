@@ -181,6 +181,46 @@ def load_all_data():
     cost_timeline_df.to_csv(OUTPUT_DIR / "total_project_cost_history.csv", index=False)
 
 load_all_data()
+def clean_amount_series(series):
+    return pd.to_numeric(
+        series.astype(str)
+              .str.replace(",", "")
+              .str.replace("₹", "", regex=False)
+              .str.strip(),
+        errors="coerce"
+    )
+
+# -----------------------------------
+# Laboratory Share History
+# -----------------------------------
+lab_rows = []
+for _, row in project_master_df.iterrows():
+    for d, amt in parse_amount_date(row.get("laboratory_share_generated")):
+        lab_rows.append({
+            "project_no": row["project_no"],
+            "date": d,
+            "lab_share": amt
+        })
+
+lab_share_df = pd.DataFrame(lab_rows)
+lab_share_df["date"] = pd.to_datetime(lab_share_df["date"], errors="coerce")
+lab_share_df.to_csv(OUTPUT_DIR / "lab_share_history.csv", index=False)
+
+# -----------------------------------
+# Project Fee History
+# -----------------------------------
+fee_rows = []
+for _, row in project_master_df.iterrows():
+    for d, amt in parse_amount_date(row.get("project_fee_generated")):
+        fee_rows.append({
+            "project_no": row["project_no"],
+            "date": d,
+            "project_fee": amt
+        })
+
+project_fee_df = pd.DataFrame(fee_rows)
+project_fee_df["date"] = pd.to_datetime(project_fee_df["date"], errors="coerce")
+project_fee_df.to_csv(OUTPUT_DIR / "project_fee_history.csv", index=False)
 
 def get_financial_year(date):
     year = date.year
@@ -488,7 +528,41 @@ def financial_layout():
                     inline=True
                 ),
                 dcc.Graph(id="new-project-cost-graph", style=graph_style())
+            ]),
+            
+
+            html.Div(style=card_style(), children=[
+                html.H4("Laboratory Share Generated"),
+                html.P("Year-wise laboratory share generated from projects."),
+                dcc.RadioItems(
+                    id="lab-share-year-type",
+                    options=[
+                        {"label": "FY", "value": "FY"},
+                        {"label": "CY", "value": "CY"}
+                    ],
+                    value="FY",
+                    inline=True
+                ),
+                dcc.Graph(id="lab-share-graph", style=graph_style())
+            ]),
+
+            html.Div(style=card_style(), children=[
+                html.H4("Project Fee Generated"),
+                html.P("Year-wise project fee generated."),
+                dcc.RadioItems(
+                    id="project-fee-year-type",
+                    options=[
+                        {"label": "FY", "value": "FY"},
+                        {"label": "CY", "value": "CY"}
+                    ],
+                    value="FY",
+                    inline=True
+                ),
+                dcc.Graph(id="project-fee-graph", style=graph_style())
             ])
+
+            
+
         ])
     ])
 
@@ -1469,8 +1543,109 @@ def update_new_project_cost_graph(year_type):
 
     return fig
 
+#lab share callback
 
-# @app.callback(
+@app.callback(
+    Output("lab-share-graph", "figure"),
+    Input("lab-share-year-type", "value"),
+    Input("refresh-trigger", "data")
+)
+def update_lab_share_graph(year_type, _):
+
+    path = OUTPUT_DIR / "lab_share_history.csv"
+    if not path.exists():
+        return px.bar(title="Laboratory Share Data Not Available")
+
+    temp_df = pd.read_csv(path)
+    temp_df["date"] = pd.to_datetime(temp_df["date"], errors="coerce")
+    temp_df = temp_df.dropna(subset=["date", "lab_share"])
+
+    if year_type == "CY":
+        temp_df["year"] = temp_df["date"].dt.year.astype(str)
+        title = "Laboratory Share Generated (Calendar Year)"
+        x_label = "Calendar Year"
+    else:
+        temp_df["year"] = temp_df["date"].apply(get_financial_year)
+        title = "Laboratory Share Generated (Financial Year)"
+        x_label = "Financial Year"
+
+    summary = (
+        temp_df
+        .groupby("year")["lab_share"]
+        .sum()
+        .reset_index()
+        .sort_values("year")
+    )
+
+    summary["amount_lakhs"] = summary["lab_share"] / 1_00_000
+
+    fig = px.bar(
+        summary,
+        x="year",
+        y="amount_lakhs",
+        title=title,
+        labels={
+            "year": x_label,
+            "amount_lakhs": "Amount (₹ Lakhs)"
+        }
+    )
+
+    fig.update_layout(template="plotly_white", yaxis=dict(dtick=5))
+    return fig
+
+
+#project share callback
+@app.callback(
+    Output("project-fee-graph", "figure"),
+    Input("project-fee-year-type", "value"),
+    Input("refresh-trigger", "data")
+)
+def update_project_fee_graph(year_type, _):
+
+    path = OUTPUT_DIR / "project_fee_history.csv"
+    if not path.exists():
+        return px.bar(title="Project Fee Data Not Available")
+
+    temp_df = pd.read_csv(path)
+    temp_df["date"] = pd.to_datetime(temp_df["date"], errors="coerce")
+    temp_df = temp_df.dropna(subset=["date", "project_fee"])
+
+    if year_type == "CY":
+        temp_df["year"] = temp_df["date"].dt.year.astype(str)
+        title = "Project Fee Generated (Calendar Year)"
+        x_label = "Calendar Year"
+    else:
+        temp_df["year"] = temp_df["date"].apply(get_financial_year)
+        title = "Project Fee Generated (Financial Year)"
+        x_label = "Financial Year"
+
+    summary = (
+        temp_df
+        .groupby("year")["project_fee"]
+        .sum()
+        .reset_index()
+        .sort_values("year")
+    )
+
+    summary["amount_lakhs"] = summary["project_fee"] / 1_00_000
+
+    fig = px.bar(
+        summary,
+        x="year",
+        y="amount_lakhs",
+        title=title,
+        labels={
+            "year": x_label,
+            "amount_lakhs": "Amount (₹ Lakhs)"
+        }
+    )
+
+    fig.update_layout(template="plotly_white", yaxis=dict(dtick=5))
+    return fig
+
+
+
+# @app.callback
 #     Output("india-map-graph", "figure"),
 #     Input("india-map-graph", "id"),
 #     Input("refresh-trigger", "data")

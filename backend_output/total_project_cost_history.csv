@@ -1,4 +1,6 @@
 project_no,stage,revision_order,revision_date,total_cost,cost_lakhs
+TSP-200132,Initial Amount,0,2020-02-15,850000.0,8.5
+TSP-200132,Updated Amount 1,1,2022-02-15,1200000.0,12.0
 TSP-210232,Initial Amount,0,2021-01-10,1200000.0,12.0
 TSP-210232,Updated Amount 1,1,2023-12-11,1400000.0,14.0
 TSP-210232,Updated Amount 2,2,2024-02-02,1500000.0,15.0
